@@ -653,9 +653,18 @@ function wrap(g,text,maxW){
  if(line.trim())out.push(line.trimEnd());return out;
 }
 async function drawPage(i,m){
- const P=S.pages[i],c=document.createElement('canvas');c.width=P.w;c.height=P.h;const g=c.getContext('2d');
+ /* pass 1 on the page itself; if any comment box spills past the page, redraw on a larger white canvas so nothing is cut */
+ const a=await drawPageAt(i,m,null),P=S.pages[i],M=P.w*.02;
+ let x0=0,y0=0,x1=P.w,y1=P.h;a.rects.forEach(r=>{x0=Math.min(x0,r.x-M);y0=Math.min(y0,r.y-M);x1=Math.max(x1,r.x+r.w+M);y1=Math.max(y1,r.y+r.h+M)});
+ if(x0>=0&&y0>=0&&x1<=P.w&&y1<=P.h)return a;
+ return drawPageAt(i,m,{ox:-x0,oy:-y0,W:Math.ceil(x1-x0),H:Math.ceil(y1-y0)});
+}
+async function drawPageAt(i,m,ext){
+ const P=S.pages[i],c=document.createElement('canvas');c.width=ext?ext.W:P.w;c.height=ext?ext.H:P.h;const g=c.getContext('2d');
+ g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);if(ext)g.translate(ext.ox,ext.oy);
  const im=new Image();im.src=P.url;await im.decode();g.drawImage(im,0,0,P.w,P.h);
- const sw=P.w*.0032,fs=P.w*.016,pad=fs*.55,lh=fs*1.35,links=[];
+ if(ext){g.strokeStyle='#d0d0d0';g.lineWidth=Math.max(1,P.w*.001);g.strokeRect(0,0,P.w,P.h)}
+ const sw=P.w*.0032,fs=P.w*.016,pad=fs*.55,lh=fs*1.35,links=[],rects=[];
  for(const n of S.notes.filter(x=>x.p===i)){
   g.lineCap='round';g.lineJoin='round';g.setLineDash([]);
   if(n.type==='ellipse'){g.strokeStyle=RED;g.lineWidth=sw;g.beginPath();g.ellipse(n.x+n.w/2,n.y+n.h/2,n.w/2,n.h/2,0,0,Math.PI*2);g.stroke()}
@@ -674,6 +683,7 @@ async function drawPage(i,m){
   const tl=L1.length+LT.length+L2.length,fA=`500 ${fs*.82}px "Noto Sans SC","IBM Plex Sans Thai",sans-serif`,alh=fs*1.15;
   g.font=fA;const AL=[];attLines(n,num).forEach(x=>wrap(g,x.t,inner).forEach(l=>AL.push({l,k:x.k})));
   const h=pad*2+lh*tl+(L1.length&&L2.length?fs*.3:0)+(rimg?(tl?fs*.4:0)+rh:0)+(url?(tl||rimg?fs*.35:0)+lh:0)+(AL.length?((tl||rimg||url)?fs*.35:0)+alh*AL.length:0);
+  rects.push({x:n.bx,y:n.by,w:n.bw,h});
   const cx=n.x+n.w/2,cy=n.y+n.h/2,tx=n.bx>cx?n.bx:n.bx+n.bw;
   g.strokeStyle=RED;g.globalAlpha=.7;g.lineWidth=sw*.5;g.setLineDash([sw*2,sw*2]);g.beginPath();g.moveTo(cx,cy);g.lineTo(tx,n.by+fs*1.2);g.stroke();g.setLineDash([]);g.globalAlpha=1;
   g.fillStyle=RED;g.beginPath();g.arc(bx,by,r,0,Math.PI*2);g.fill();g.fillStyle='#fff';g.font=`700 ${r*1.15}px sans-serif`;g.textAlign='center';g.textBaseline='middle';g.fillText(num,bx,by);
@@ -687,7 +697,7 @@ async function drawPage(i,m){
   if(url){if(tl||rimg)yt+=fs*.35;g.font=fL;g.fillStyle='#0b5cad';g.textBaseline='middle';g.fillText(ut,n.bx+pad,yt+lh/2);const tw=g.measureText(ut).width;g.fillRect(n.bx+pad,yt+lh/2+fs*.5,tw,Math.max(1,fs*.06));links.push({x:n.bx+pad,y:yt,w:tw,h:lh,url});yt+=lh}
   if(AL.length){if(tl||rimg||url)yt+=fs*.35;g.font=fA;g.textBaseline='middle';AL.forEach(a=>{g.fillStyle=a.k==='ok'?'#15803d':'#333';g.fillText(a.l,n.bx+pad,yt+alh/2);yt+=alh})}
  }
- return {c,links};
+ return {c,links:ext?links.map(l=>({...l,x:l.x+ext.ox,y:l.y+ext.oy})):links,rects};
 }
 async function summaryPages(m){
  const W=1240,H=1754,M=90,fs=26,lh=38,out=[];let c,g,y,links;
