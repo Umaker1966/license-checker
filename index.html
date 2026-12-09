@@ -428,31 +428,41 @@ function renderPage(i,m){
 function pt(e,sh,p){const r=sh.getBoundingClientRect(),P=S.pages[p];return{x:clamp((e.clientX-r.left)/r.width*P.w,0,P.w),y:clamp((e.clientY-r.top)/r.height*P.h,0,P.h)}}
 function placeBox(n){const P=S.pages[n.p],g=P.w*.015;n.bw=n.bw||P.w*.3;let bx=n.x+n.w+g,by=n.y;
  if(bx+n.bw>P.w)bx=n.x-g-n.bw;if(bx<0){bx=clamp(n.x,0,P.w-n.bw);by=n.y+n.h+g}n.bx=bx;n.by=clamp(by,0,P.h*.93)}
+const ptrs=new Set();
+function cancelDrag(){if(!drag)return;const u=S.undo.pop();if(u)S.notes=JSON.parse(u);S.redo=S._rb||[];drag=null;if(!byId(S.sel))S.sel=null;renderAll();renderSide();undoUI()}
 $('pages').addEventListener('pointerdown',e=>{
- const sh=e.target.closest('.sheet');if(!sh||e.button>0)return;const p=+sh.closest('.pg').dataset.p,P=S.pages[p],q=pt(e,sh,p);
+ ptrs.add(e.pointerId);if(ptrs.size>1){cancelDrag();return}
+ const sh=e.target.closest('.sheet');if(!sh||e.button>0)return;const touch=e.pointerType!=='mouse';const p=+sh.closest('.pg').dataset.p,P=S.pages[p],q=pt(e,sh,p);
  const tb=e.target.closest('.tb'),rz=e.target.closest('.rz'),hit=!tb&&e.target.closest('[data-id]');
  if(tb){const n=byId(+tb.dataset.id);select(n.id);pushUndo();drag=rz?{k:'rz',n,p,sh,ox:q.x,ow:n.bw}:{k:'box',n,p,sh,ox:q.x-n.bx,oy:q.y-n.by,mv:false}}
  else if(hit){const n=byId(+hit.dataset.id);select(n.id);pushUndo();drag={k:'shape',n,p,sh,ox:q.x-n.x,oy:q.y-n.y,mv:false}}
  else if(S.tool==='pan'){select(null);return}
+ else if(S.tool==='check'&&touch){pushUndo();drag={k:'chk',p,sh,q,cx:e.clientX,cy:e.clientY,mv:false}}
  else if(S.tool==='check'){pushUndo();const z=P.w*.045,n=mk(p,'check',q.x-z/2,q.y-z/2,z,z);placeBox(n);select(n.id);save();return}
- else{pushUndo();const n=mk(p,S.tool,q.x,q.y,0,0);drag={k:'new',n,p,sh,sx:q.x,sy:q.y};renderPage(p)}
+ else{pushUndo();const n=mk(p,S.tool,q.x,q.y,0,0);drag={k:'new',n,p,sh,sx:q.x,sy:q.y,touch,cx:e.clientX,cy:e.clientY,far:false};if(!touch)renderPage(p)}
  sh.setPointerCapture(e.pointerId);e.preventDefault();
 });
 $('pages').addEventListener('pointermove',e=>{
- if(!drag)return;const{n,p,sh}=drag,P=S.pages[p],q=pt(e,sh,p);drag.mv=true;
+ if(!drag||!ptrs.has(e.pointerId))return;const{n,p,sh}=drag,P=S.pages[p],q=pt(e,sh,p);drag.mv=true;
+ if(drag.cx!=null&&Math.hypot(e.clientX-drag.cx,e.clientY-drag.cy)>12)drag.far=true;
+ if(drag.k==='chk')return;
  if(drag.k==='new'){n.x=Math.min(drag.sx,q.x);n.y=Math.min(drag.sy,q.y);n.w=Math.abs(q.x-drag.sx);n.h=Math.abs(q.y-drag.sy)}
  else if(drag.k==='shape'){n.x=clamp(q.x-drag.ox,0,P.w-n.w);n.y=clamp(q.y-drag.oy,0,P.h-n.h)}
  else if(drag.k==='box'){n.bx=clamp(q.x-drag.ox,0,P.w-n.bw);n.by=clamp(q.y-drag.oy,0,P.h*.97)}
  else if(drag.k==='rz'){n.bw=clamp(drag.ow+q.x-drag.ox,P.w*.12,P.w-n.bx)}
  renderPage(p);
 });
-function endDrag(){
+function endDrag(e){
+ if(e)ptrs.delete(e.pointerId);
  if(!drag)return;const{n,p,k}=drag,P=S.pages[p];
- if(k==='new'){if(n.w<P.w*.02&&n.h<P.w*.02){const z=P.w*.1;n.x=clamp(drag.sx-z/2,0,P.w-z);n.y=clamp(drag.sy-z/2,0,P.h-z);n.w=n.h=z}placeBox(n);drag=null;select(n.id);setTimeout(()=>$('th')?.focus(),0)}
+ if(k==='chk'){if(drag.far){cancelDrag();return}const z=P.w*.045,c=mk(p,'check',drag.q.x-z/2,drag.q.y-z/2,z,z);placeBox(c);drag=null;select(c.id);setTool('pan');status('ติ๊กผ่านแล้ว · กลับเป็นโหมดเลือก');save();return}
+ if(k==='new'&&drag.touch&&(!drag.far||(n.w<P.w*.03&&n.h<P.w*.03))){cancelDrag();status('ลากนิ้วเพื่อวง (แตะเฉยๆ จะไม่เกิดวง)');return}
+ if(k==='new'){const wasTouch=drag.touch;if(n.w<P.w*.02&&n.h<P.w*.02){const z=P.w*.1;n.x=clamp(drag.sx-z/2,0,P.w-z);n.y=clamp(drag.sy-z/2,0,P.h-z);n.w=n.h=z}placeBox(n);drag=null;select(n.id);if(wasTouch){setTool('pan');status('วงแล้ว · กลับเป็นโหมดเลือก (แตะ ◯ วง เพื่อวงจุดต่อไป)')}else setTimeout(()=>$('th')?.focus(),0)}
  else{if(!drag.mv){S.undo.pop();S.redo=S._rb||[];undoUI()}drag=null;renderAll()}
  save();
 }
-$('pages').addEventListener('pointerup',endDrag);$('pages').addEventListener('pointercancel',endDrag);
+$('pages').addEventListener('pointerup',endDrag);$('pages').addEventListener('pointercancel',e=>{ptrs.delete(e.pointerId);cancelDrag()});
+addEventListener('pointerup',e=>ptrs.delete(e.pointerId));
 function mk(p,type,x,y,w,h){const n={id:S.seq++,p,type,x,y,w,h,bx:0,by:0,bw:0,th:'',en:'',zh:'',tr:''};S.notes.push(n);return n}
 function select(id){
  const prev=byId(S.sel);
