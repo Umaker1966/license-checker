@@ -207,8 +207,10 @@ textarea,input[type=text]{width:100%;border:0;border-radius:10px;background:var(
 textarea:focus,input[type=text]:focus{outline:2px solid color-mix(in srgb,var(--blue) 50%,transparent)}
 #th{min-height:80px}
 .zhf{font-family:"Noto Sans SC",-apple-system,sans-serif}
-.chips{display:flex;gap:6px;margin-top:8px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}
-.chips button{min-height:32px;padding:0 12px;font-size:14px;border-radius:999px;white-space:nowrap;flex:none}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chips button{min-height:34px;padding:0 12px;font-size:14px;border-radius:999px;white-space:nowrap;background:color-mix(in srgb,var(--red) 9%,var(--panel2));color:var(--ink)}
+.chips button:hover{background:color-mix(in srgb,var(--red) 16%,var(--panel2))}
+.chips .cl{width:100%;font-size:12px;font-weight:600;color:var(--mute);margin:2px 2px 0}
 .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .mic[aria-pressed=true]{background:var(--red);color:#fff}
 .list{list-style:none;padding:0;margin:0;background:var(--panel);border-radius:14px;overflow:hidden}
@@ -491,7 +493,7 @@ function renderSide(){
  $('sideB').innerHTML=`<div class="grp"><p class="gh">${TH()?'คอมเมนต์':'สั่งแก้ (ไทย)'}</p>
  <textarea id="th" aria-label="สั่งแก้เป็นภาษาไทย" placeholder="เช่น ไม่เอาส่วนนี้ / เปลี่ยนเป็นสีขาว / ใช้โลโก้หลักแทน">${esc(n.th)}</textarea>
  <p class="hint" id="partial" style="margin:4px 2px 0"></p>
- <div class="chips">${CHIPS.map(c=>`<button data-chip="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+ <div class="chips"><span class="cl">คำที่ใช้บ่อย (แตะเพื่อเติม)</span>${CHIPS.map(c=>`<button data-chip="${esc(c)}">${esc(c)}</button>`).join('')}</div>
  ${dict||(!TH()&&sample)?`<div class="row">${dict?'<button id="mic" class="mic" aria-pressed="false">🎙 พูด</button>':''}${!TH()&&sample?'<button id="trOne" class="go">แปล EN + 中文</button>':''}</div>`:''}${aiHint}${autoHint}</div>
  ${TH()?'':`<div class="grp"><p class="gh">คำแปลที่จะส่ง</p>
  <label class="fl" for="en" style="margin-top:0">English</label><textarea id="en" rows="3">${esc(n.en)}</textarea>
