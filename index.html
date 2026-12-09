@@ -150,7 +150,8 @@ button:disabled{opacity:.35;cursor:default;transform:none}
 .drop .go{margin-top:18px;padding:0 22px;border-radius:999px}
 .demo{margin:26px auto 0;width:min(340px,100%)}
 .pg{margin:0 auto 22px;max-width:1000px}
-.pn{font-size:12px;font-weight:600;color:var(--mute);margin:0 0 6px 4px;letter-spacing:.02em}
+.pn{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;font-weight:600;color:var(--mute);margin:0 0 6px 4px;letter-spacing:.02em}
+.pdel{min-height:30px;padding:0 12px;font-size:13px;border-radius:999px;background:transparent;color:var(--mute)}.pdel:hover{background:var(--fill);color:var(--red)}.pdel.arm{background:var(--red);color:#fff}
 .sheet{position:relative;container-type:inline-size;background:#fff;border-radius:4px;box-shadow:var(--shadow);user-select:none;-webkit-user-select:none}
 body.drawing .sheet{touch-action:none;cursor:crosshair}
 .sheet img{display:block;width:100%;height:auto;pointer-events:none}
@@ -268,6 +269,9 @@ dialog ol{margin:8px 0;padding-left:1.3em;color:var(--mute);font-size:15px}
   <h2>ดาวน์โหลด / ส่งออก</h2>
   <label class="l" for="expName">ตั้งชื่อไฟล์ / โฟลเดอร์</label>
   <input type="text" id="expName">
+  <label class="l">หน้าที่จะส่งออก</label>
+  <div class="seg" id="expMode" role="group" aria-label="เลือกหน้า" style="width:fit-content;max-width:100%"><button data-em="all">ทั้งหมด</button><button data-em="marked">เฉพาะที่มีจุดวง</button><button data-em="custom">เลือกเอง</button></div>
+  <div class="pchips" id="expPgs" style="margin-top:8px"></div>
   <p class="hint" id="expInfo"></p>
   <label class="chk" id="expPoolL"><input type="checkbox" id="expPool"> ใส่ไฟล์ในคลังที่ยังไม่ได้ผูกกับจุดไหนไปด้วย (โฟลเดอร์ extra)</label>
   <label class="chk"><input type="checkbox" id="expTpl"> ใส่เทมเพลต UMAKER</label>
@@ -339,9 +343,10 @@ const key=()=>'fb:'+S.name+':'+S.pages.length;
 function save(){if(!S.pages.length)return;try{localStorage.setItem(key(),JSON.stringify({notes:S.notes.map(({busy,...n})=>n),ctx:S.ctx,zhv:$('zhv').value}))}catch(e){try{localStorage.setItem(key(),JSON.stringify({notes:S.notes.map(({busy,ref,...n})=>n),ctx:S.ctx,zhv:$('zhv').value}));status('พื้นที่จำเต็ม: รูปอ้างอิงจะไม่ถูกจำถ้าปิดหน้า (ไฟล์ PDF ที่ดาวน์โหลดยังมีรูปครบ)')}catch(e2){}}}
 function restore(){try{const d=JSON.parse(localStorage.getItem(key())||'null');if(d&&Array.isArray(d.notes)){S.notes=d.notes;S.ctx=d.ctx||'';if(d.zhv)$('zhv').value=d.zhv;S.seq=Math.max(0,...S.notes.map(n=>n.id))+1;return S.notes.length}}catch(e){}return 0}
 S.redo=[];
-const snap=()=>JSON.stringify(S.notes.map(({busy,...n})=>n));
+const snap=()=>JSON.stringify({n:S.notes.map(({busy,...n})=>n),p:S.pages});
+const applySnap=u=>{const d=JSON.parse(u);if(Array.isArray(d)){S.notes=d;return}S.notes=d.n;if(d.p&&(d.p.length!==S.pages.length||d.p.some((x,i)=>x.url!==S.pages[i].url))){S.pages=d.p;buildPages()}};
 function pushUndo(x){S._rb=S.redo.slice();S.undo.push(x||snap());if(S.undo.length>80)S.undo.shift();S.redo=[];undoUI()}
-function restoreSnap(u){S.notes=JSON.parse(u);S.seq=Math.max(S.seq,...S.notes.map(n=>n.id+1),1);if(!byId(S.sel))S.sel=null;renderAll();renderSide();save();undoUI()}
+function restoreSnap(u){applySnap(u);S.seq=Math.max(S.seq,...S.notes.map(n=>n.id+1),1);if(!byId(S.sel))S.sel=null;renderAll();renderSide();save();undoUI()}
 function undo(){const u=S.undo.pop();if(!u){status('ไม่มีอะไรให้ย้อนกลับแล้ว');return}S.redo.push(snap());restoreSnap(u);status('ย้อนกลับแล้ว (⌘⇧Z ทำซ้ำ)')}
 function redo(){const u=S.redo.pop();if(!u)return;S.undo.push(snap());restoreSnap(u);status('ทำซ้ำแล้ว')}
 function undoUI(){const a=document.getElementById('undoB'),b=document.getElementById('redoB');if(a)a.disabled=!S.undo.length;if(b)b.disabled=!S.redo.length}
@@ -396,9 +401,14 @@ dz.addEventListener('drop',e=>{e.preventDefault();$('drop')?.classList.remove('o
 dz.addEventListener('click',e=>{if(e.target.closest('#drop'))$('file').click()});
 
 /* pages */
+$('pages').addEventListener('click',e=>{const b=e.target.closest('[data-pdel]');if(!b)return;e.stopPropagation();
+ if(!b.classList.contains('arm')){document.querySelectorAll('.pdel.arm').forEach(x=>{x.classList.remove('arm');x.textContent='ลบหน้านี้'});b.classList.add('arm');const k=S.notes.filter(n=>n.p===+b.dataset.pdel).length;b.textContent=k?`แตะอีกครั้งเพื่อลบ (มี ${k} จุด)`:'แตะอีกครั้งเพื่อลบ';setTimeout(()=>{if(b.isConnected){b.classList.remove('arm');b.textContent='ลบหน้านี้'}},3500);return}
+ deletePage(+b.dataset.pdel)});
+function deletePage(i){pushUndo();const k=S.notes.filter(n=>n.p===i).length;S.notes=S.notes.filter(n=>n.p!==i).map(n=>n.p>i?{...n,p:n.p-1}:n);S.pages.splice(i,1);S.sel=null;buildPages();renderSide();save();status(`ลบหน้า ${i+1} แล้ว${k?` (พร้อม ${k} จุด)`:''} · กด ↶ เพื่อย้อนกลับ`)}
 function buildPages(){
  $('docTitle').textContent=S.name||'';
- $('pages').innerHTML=S.pages.map((p,i)=>`<div class="pg" data-p="${i}"><div class="pn">หน้า ${i+1}</div><div class="sheet" style="aspect-ratio:${p.w}/${p.h}"><img src="${p.url}" alt="หน้า ${i+1}"><svg viewBox="0 0 ${p.w} ${p.h}" preserveAspectRatio="none"></svg><div class="boxes"></div></div></div>`).join('');
+ if(!S.pages.length){$('pages').innerHTML='<div class="drop" style="min-height:40vh"><div><h2>ไม่มีหน้าแล้ว</h2><p>กด ↶ เพื่อเอาหน้าที่ลบกลับมา หรือเปิดไฟล์ใหม่</p></div></div>';return}
+ $('pages').innerHTML=S.pages.map((p,i)=>`<div class="pg" data-p="${i}"><div class="pn"><span>หน้า ${i+1} / ${S.pages.length}${(()=>{const k=S.notes.filter(n=>n.p===i).length;return k?` · ${k} จุด`:''})()}</span><button class="pdel" data-pdel="${i}" aria-label="ลบหน้า ${i+1}">ลบหน้านี้</button></div><div class="sheet" style="aspect-ratio:${p.w}/${p.h}"><img src="${p.url}" alt="หน้า ${i+1}"><svg viewBox="0 0 ${p.w} ${p.h}" preserveAspectRatio="none"></svg><div class="boxes"></div></div></div>`).join('');
  renderAll();
 }
 const sheetOf=i=>document.querySelector(`.pg[data-p="${i}"] .sheet`);
@@ -415,7 +425,7 @@ function shapeSvg(n,sw,num,sel){
  return s;
 }
 function renderPage(i,m){
- const sh=sheetOf(i);if(!sh)return;m=m||numOf();const P=S.pages[i],sw=P.w*.0032;const ns=S.notes.filter(n=>n.p===i);
+ const sh=sheetOf(i);if(!sh)return;m=m||numOf();{const k=S.notes.filter(n=>n.p===i).length,sp=sh.parentElement.querySelector('.pn span');if(sp)sp.textContent=`หน้า ${i+1} / ${S.pages.length}${k?` · ${k} จุด`:''}`}const P=S.pages[i],sw=P.w*.0032;const ns=S.notes.filter(n=>n.p===i);
  let lines='';ns.forEach(n=>{if(!showBox(n)||!n.bw)return;const cx=n.x+n.w/2,cy=n.y+n.h/2,tx=n.bx>cx?n.bx:n.bx+n.bw;lines+=`<line x1="${cx}" y1="${cy}" x2="${tx}" y2="${n.by+P.w*.012}" stroke="${RED}" stroke-width="${sw*.5}" stroke-dasharray="${sw*2} ${sw*2}" opacity=".7" pointer-events="none"/>`});
  sh.querySelector('svg').innerHTML=lines+ns.map(n=>shapeSvg(n,sw,m.get(n.id),S.sel===n.id)).join('');
  sh.querySelector('.boxes').innerHTML=ns.filter(n=>showBox(n)&&n.bw).map(n=>{
@@ -429,7 +439,7 @@ function pt(e,sh,p){const r=sh.getBoundingClientRect(),P=S.pages[p];return{x:cla
 function placeBox(n){const P=S.pages[n.p],g=P.w*.015;n.bw=n.bw||P.w*.3;let bx=n.x+n.w+g,by=n.y;
  if(bx+n.bw>P.w)bx=n.x-g-n.bw;if(bx<0){bx=clamp(n.x,0,P.w-n.bw);by=n.y+n.h+g}n.bx=bx;n.by=clamp(by,0,P.h*.93)}
 const ptrs=new Set();
-function cancelDrag(){if(!drag)return;const u=S.undo.pop();if(u)S.notes=JSON.parse(u);S.redo=S._rb||[];drag=null;if(!byId(S.sel))S.sel=null;renderAll();renderSide();undoUI()}
+function cancelDrag(){if(!drag)return;const u=S.undo.pop();if(u)applySnap(u);S.redo=S._rb||[];drag=null;if(!byId(S.sel))S.sel=null;renderAll();renderSide();undoUI()}
 $('pages').addEventListener('pointerdown',e=>{
  ptrs.add(e.pointerId);if(ptrs.size>1){cancelDrag();return}
  const sh=e.target.closest('.sheet');if(!sh||e.button>0)return;const touch=e.pointerType!=='mouse';const p=+sh.closest('.pg').dataset.p,P=S.pages[p],q=pt(e,sh,p);
@@ -715,7 +725,7 @@ async function summaryPages(m){
  np();g.fillStyle=RED;g.fillRect(0,0,W,14);g.fillStyle='#111';g.font='700 52px "Noto Sans SC",sans-serif';g.fillText(TH()?'สรุปคอมเมนต์':'FEEDBACK AND SUGGESTIONS',M,y);y+=70;
  g.font='500 34px "Noto Sans SC",sans-serif';g.fillStyle='#333';g.fillText(TH()?S.name:($('zhv').value==='繁體'?'修改意見':'修改意见')+' · '+S.name,M,y);y+=58;
  const d=new Date();g.font='400 22px sans-serif';g.fillStyle='#777';g.fillText(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`,M,y);y+=56;
- for(const n of ordered().filter(hasText)){
+ for(const n of ordered().filter(hasText).filter(inExp)){
   g.font=`500 ${fs}px "Noto Sans SC",sans-serif`;const L1=wrap(g,(TH()?n.th:(n.en||n.th))||'',W-M*2-90);g.font=`400 ${fs}px "Noto Sans SC",sans-serif`;const L2=n.zh&&!TH()?wrap(g,n.zh,W-M*2-90):[];
   const rimg=n.ref?await loadImg(n.ref).catch(()=>null):null;let rw=0,rh=0;if(rimg){rh=Math.min(260,rimg.naturalHeight);rw=rh*rimg.naturalWidth/rimg.naturalHeight;if(rw>W-M*2-90){rw=W-M*2-90;rh=rw*rimg.naturalHeight/rimg.naturalWidth}}
   const url=normUrl(n.url);
@@ -776,18 +786,28 @@ $('poolList').addEventListener('click',e=>{const b=e.target.closest('[data-prm]'
  S.pool=S.pool.filter(x=>x.key!==k);poolUI();renderPool();renderAll();renderSide();save()});
 /* export dialog */
 const defName=()=>`${TH()?'COMMENT':'FEEDBACK'}_${S.name}`;
+S.expPages=null;
+const inExp=n=>!S.expPages||S.expPages.has(n.p);
+function expMode(m){const marked=new Set(S.notes.map(n=>n.p));
+ if(m==='all')S.expPages=new Set(S.pages.map((_,i)=>i));else if(m==='marked')S.expPages=new Set([...marked].filter(i=>i<S.pages.length));
+ S.expMode=m;renderExpPgs();expInfo()}
+function renderExpPgs(){const sel=S.expPages;document.querySelectorAll('#expMode [data-em]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.em===S.expMode));
+ $('expPgs').innerHTML=S.pages.map((_,i)=>{const k=S.notes.filter(n=>n.p===i).length;return `<button data-ep="${i}" aria-pressed="${sel.has(i)}">หน้า ${i+1}${k?` · ${k} จุด`:''}</button>`}).join('')}
+$('expMode').addEventListener('click',e=>{const b=e.target.closest('[data-em]');if(b)expMode(b.dataset.em)});
+$('expPgs').addEventListener('click',e=>{const b=e.target.closest('[data-ep]');if(!b)return;const i=+b.dataset.ep;S.expPages.has(i)?S.expPages.delete(i):S.expPages.add(i);S.expMode='custom';renderExpPgs();expInfo()});
 function expInfo(){const atts=new Set();S.notes.forEach(n=>(n.att||[]).forEach(a=>atts.add(a.key)));const extra=S.pool.filter(x=>!atts.has(x.key)).length;
- const nAtt=[...S.notes].reduce((k,n)=>k+(n.att||[]).length,0),zip=nAtt>0||($('expPool').checked&&extra>0);
+ const nAtt=S.notes.filter(inExp).reduce((k,n)=>k+(n.att||[]).length,0),zip=nAtt>0||($('expPool').checked&&extra>0);
  $('expPoolL').classList.toggle('hide',!extra);
  const nm=safe($('expName').value.trim()||defName());
- $('expInfo').textContent=`${S.pages.length} หน้า · ${S.notes.length} จุด · ไฟล์แนบ ${nAtt}${extra?` (+${extra} ในคลังที่ยังไม่ผูก)`:''} → `+(zip?`ได้ ${nm}.zip (ข้างในมี ${nm}.pdf + โฟลเดอร์ files + README)`:`ได้ ${nm}.pdf`)}
-$('exp').addEventListener('click',()=>{if(!S.pages.length){status('เปิดไฟล์ก่อน');return}$('expName').value=S.expName||defName();$('expTpl').checked=$('tpl').checked;expInfo();$('expDlg').showModal();$('expName').select()});
+ const np=S.expPages?S.expPages.size:S.pages.length,nn=S.notes.filter(inExp).length;$('expGo').disabled=!np;
+ $('expInfo').textContent=!np?'ยังไม่ได้เลือกหน้า':`${np} จาก ${S.pages.length} หน้า · ${nn} จุด · ไฟล์แนบ ${nAtt}${extra?` (+${extra} ในคลังที่ยังไม่ผูก)`:''} → `+(zip?`ได้ ${nm}.zip (ข้างในมี ${nm}.pdf + โฟลเดอร์ files + README)`:`ได้ ${nm}.pdf`)}
+$('exp').addEventListener('click',()=>{if(!S.pages.length){status('เปิดไฟล์ก่อน');return}$('expName').value=S.expName||defName();$('expTpl').checked=$('tpl').checked;expMode(S.expMode&&S.expMode!=='custom'?S.expMode:'all');$('expDlg').showModal();$('expName').select()});
 $('expName').addEventListener('input',expInfo);$('expPool').addEventListener('change',expInfo);
 $('expCancel').addEventListener('click',()=>$('expDlg').close());
 $('expGo').addEventListener('click',()=>{const nm=$('expName').value.trim();S.expName=nm&&nm!==defName()?nm:'';if($('tpl').checked!==$('expTpl').checked){$('tpl').checked=$('expTpl').checked;$('tpl').dispatchEvent(new Event('change'))}$('expDlg').close();doExport(safe(nm||defName()),$('expPool').checked)});
 async function packOut(pdf,m,base,extraOn){
  const list=[];
- ordered().forEach(n=>(n.att||[]).forEach(a=>list.push({n,a,name:attName(n,a,m.get(n.id))})));
+ ordered().filter(inExp).forEach(n=>(n.att||[]).forEach(a=>list.push({n,a,name:attName(n,a,m.get(n.id))})));
  const usedK=new Set(list.map(x=>x.a.key)),extra=extraOn?S.pool.filter(x=>!usedK.has(x.key)):[];
  if(!list.length&&!extra.length)return{data:pdf,filename:base+'.pdf',miss:0,count:0};
  status('กำลังรวม PDF กับไฟล์แนบเป็นโฟลเดอร์ .zip…');
@@ -813,8 +833,8 @@ async function doExport(base,extraOn){
   const{jsPDF}=window.jspdf;let doc=null;const m=numOf();
   const add=({c,links})=>{const r=Math.max(c.width,c.height)/Math.min(c.width,c.height),a4=Math.abs(r-Math.SQRT2)<.01,k=a4?(c.width>c.height?841.89:595.28)/c.width:.5,pw=c.width*k,ph=c.height*k,o=pw>ph?'l':'p';if(!doc)doc=new jsPDF({unit:'pt',format:[pw,ph],orientation:o,compress:true});else doc.addPage([pw,ph],o);doc.addImage(c.toDataURL('image/jpeg',.9),'JPEG',0,0,pw,ph);(links||[]).forEach(l=>doc.link(l.x*k,l.y*k,l.w*k,l.h*k,{url:l.url}))};
   const onlyMarked=$('onlyMarked')?.checked,useTpl=$('tpl').checked;
-  for(let i=0;i<S.pages.length;i++){if(onlyMarked&&!S.notes.some(n=>n.p===i))continue;status(`กำลังสร้าง PDF หน้า ${i+1}/${S.pages.length}…`);const pg=await drawPage(i,m);add(useTpl?await frame(pg,`${S.name}  ·  P${i+1}/${S.pages.length}  ·  ${today()}`):pg)}
-  if(S.notes.some(hasText)){const sp=await summaryPages(m);for(const x of sp)add(useTpl?await frame(x,`${S.name}  ·  ${TH()?'สรุป':'Summary'}  ·  ${today()}`):x)}
+  for(let i=0;i<S.pages.length;i++){if(S.expPages&&!S.expPages.has(i))continue;status(`กำลังสร้าง PDF หน้า ${i+1}/${S.pages.length}…`);const pg=await drawPage(i,m);add(useTpl?await frame(pg,`${S.name}  ·  P${i+1}/${S.pages.length}  ·  ${today()}`):pg)}
+  if(S.notes.filter(inExp).some(hasText)){const sp=await summaryPages(m);for(const x of sp)add(useTpl?await frame(x,`${S.name}  ·  ${TH()?'สรุป':'Summary'}  ·  ${today()}`):x)}
   if(!doc){status('ไม่มีหน้าให้ส่งออก');return}
   const blob=doc.output('blob');
   const {data,filename,miss,count}=await packOut(blob,m,base,extraOn);
