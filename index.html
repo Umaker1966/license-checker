@@ -226,7 +226,10 @@ textarea:focus,input[type=text]:focus{outline:2px solid color-mix(in srgb,var(--
 .danger{color:var(--red)}
 .acts{display:grid;grid-template-columns:1fr auto;gap:8px;margin-bottom:12px}
 .gl summary{cursor:pointer;font-weight:500;min-height:36px;display:flex;align-items:center;list-style:none}.gl summary::-webkit-details-marker{display:none}.gl summary::after{content:"›";margin-left:auto;color:var(--mute);font-size:20px;transition:transform .2s}.gl[open] summary::after{transform:rotate(90deg)}.gl textarea{margin-top:8px;font-size:15px}
-.atts{list-style:none;padding:0;margin:0 0 6px;display:grid;gap:6px}.atts li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;align-items:center;background:var(--panel2);border-radius:10px;padding:6px 6px 6px 12px;font-size:14px}.atts li span{overflow-wrap:anywhere}.atts li small{grid-column:1;color:var(--mute)}.atts li button{grid-row:1/3;grid-column:2;min-height:36px;width:36px;padding:0;background:none;color:var(--mute)}
+.atts{list-style:none;padding:0;margin:0 0 6px;display:grid;gap:6px}.atts li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;align-items:center;background:var(--panel2);border-radius:10px;padding:6px 6px 6px 12px;font-size:14px}.atts li span{overflow-wrap:anywhere}
+.rn{display:flex;align-items:center;gap:2px;min-width:0;flex-wrap:wrap}.rp{color:var(--mute);font-size:13px;white-space:nowrap}
+.an{flex:1 1 120px;min-width:80px;border:0;border-radius:7px;background:var(--panel);padding:4px 8px;font:inherit;font-size:14px;color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}
+.an:focus{outline:2px solid color-mix(in srgb,var(--blue) 50%,transparent);box-shadow:none}.atts li small{grid-column:1;color:var(--mute)}.atts li button{grid-row:1/3;grid-column:2;min-height:36px;width:36px;padding:0;background:none;color:var(--mute)}
 .chk{display:flex;gap:10px;align-items:center;justify-content:space-between;margin-top:10px;font-size:15px}.chk input:not(.switch){width:20px;height:20px;accent-color:var(--green)}
 .refbox{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}
 .refbox img{max-width:100%;max-height:150px;border-radius:10px;background:#fff;box-shadow:0 0 0 .5px var(--line)}
@@ -309,6 +312,16 @@ const fmtSize=b=>b>1048576?(b/1048576).toFixed(1)+' MB':Math.max(1,Math.round(b/
 function attLines(n,num){const L=[],at=n.att||[];if(!at.length)return L;
  if(n.useAsIs){if(TH())L.push({t:'✓ ใช้ไฟล์แนบนี้ได้เลย',k:'ok'});else{L.push({t:'✓ Please use the attached file'+(at.length>1?'s':'')+' as-is.',k:'ok'});L.push({t:$('zhv').value==='繁體'?'✓ 請直接使用附件檔案。':'✓ 请直接使用附件文件。',k:'ok'})}}
  at.forEach(a=>L.push({t:(TH()?'ไฟล์: ':'FILE: ')+attName(n,a,num),k:'file'}));return L}
+const extOf=n=>(String(n).match(/\.[A-Za-z0-9]{1,6}$/)||[''])[0];
+const baseOf=n=>String(n).slice(0,String(n).length-extOf(n).length);
+function renameAtt(key,base){
+ base=String(base||'').trim().replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').slice(0,100);
+ const it=S.pool.find(x=>x.key===key),cur=it?it.name:(S.notes.flatMap(n=>n.att||[]).find(a=>a.key===key)||{}).name||'';
+ const nm=(base||baseOf(cur)||'file')+extOf(cur);if(nm===cur)return;
+ pushUndo();if(it)it.name=nm;S.notes.forEach(n=>(n.att||[]).forEach(a=>{if(a.key===key)a.name=nm}));
+ renderAll();save();status(`เปลี่ยนชื่อไฟล์เป็น "${nm}" แล้ว`)}
+document.addEventListener('change',e=>{const t=e.target.closest&&e.target.closest('input[data-ren]');if(!t)return;renameAtt(t.dataset.ren,t.value);if($('poolDlg').open)renderPool();if(S.sel)renderSide()});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches&&e.target.matches('input[data-ren]')){e.preventDefault();e.target.blur()}});
 function poolAdd(f,name){const key='f'+(fseq++);FILES.set(key,f);const it={key,name:name||f.name||'file',size:f.size||0,img:/^image\/(png|jpe?g|webp|gif|bmp)$/i.test(f.type||'')};S.pool.push(it);if(it.img){const u=URL.createObjectURL(f);loadImg(u).then(im=>{const sc=Math.min(1,160/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(im.naturalWidth*sc));c.height=Math.max(1,Math.round(im.naturalHeight*sc));const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(im,0,0,c.width,c.height);it.thumb=c.toDataURL('image/jpeg',.8);URL.revokeObjectURL(u);renderPool();if(S.sel)renderSide()}).catch(()=>{})}poolUI();return it}
 const poolNo=key=>S.pool.findIndex(x=>x.key===key)+1;
 function assign(n,it){if((n.att||[]).some(a=>a.key===it.key))return;n.att=(n.att||[]).concat({key:it.key,name:it.name,size:it.size,img:it.img});if(n.att.length===1)n.useAsIs=true}
@@ -524,7 +537,7 @@ function renderSide(){
  <div class="refbox">${n.ref?`<img src="${n.ref}" alt="รูปอ้างอิง"><button id="refDel" class="danger">เอารูปออก</button><button id="refAdd">เปลี่ยนรูป</button>`:`<button id="refAdd">＋ แนบรูป</button><span class="hint" style="margin:0">หรือก๊อปรูปแล้วกด ⌘V / Ctrl+V</span>`}</div>
  <input type="text" id="url" aria-label="ลิงก์" placeholder="วางลิงก์ เช่น https://drive.google.com/..." value="${esc(n.url||'')}"></div>
  <div class="grp"><p class="gh">ไฟล์แนบส่งไปให้ใช้</p>
- <ul class="atts">${(n.att||[]).map(a=>`<li><span>📎 ${esc(attName(n,a,m.get(n.id)))}</span><small>${fmtSize(a.size)}${FILES.has(a.key)?'':' · ไฟล์ต้นฉบับหายหลังปิดหน้า แนบใหม่'}</small><button data-attdel="${esc(a.key)}" aria-label="เอาไฟล์ออก">✕</button></li>`).join('')}</ul>
+ <ul class="atts">${(n.att||[]).map(a=>`<li><span class="rn"><span class="rp">📎 ${pad2(m.get(n.id))}_P${n.p+1}_</span><input class="an" data-ren="${esc(a.key)}" value="${esc(baseOf(a.name))}" aria-label="ชื่อไฟล์" title="แตะเพื่อเปลี่ยนชื่อไฟล์"><span class="rp">${esc(extOf(a.name))}</span></span><small>${fmtSize(a.size)}${FILES.has(a.key)?'':' · ไฟล์ต้นฉบับหายหลังปิดหน้า แนบใหม่'}</small><button data-attdel="${esc(a.key)}" aria-label="เอาไฟล์ออก">✕</button></li>`).join('')}</ul>
  ${S.pool.length?`<p class="hint" style="margin:0 2px 4px">เลือกจากคลัง (แตะเพื่อผูก / ยกเลิก)</p><div class="pchips">${S.pool.map((it,i)=>`<button data-pool="${esc(it.key)}" aria-pressed="${(n.att||[]).some(a=>a.key===it.key)}" title="${esc(it.name)}">F${i+1} · ${esc(it.name)}</button>`).join('')}</div>`:''}
  <div class="row" style="margin-top:6px"><button id="attAdd">＋ แนบไฟล์ใหม่</button><button id="poolOpen">📁 คลัง (${S.pool.length})</button></div>
  <label class="chk">บอกเขาว่า "ใช้ไฟล์แนบนี้ได้เลย"<input type="checkbox" class="switch" id="useAsIs" ${n.useAsIs?'checked':''} ${(n.att||[]).length?'':'disabled'}></label></div>
@@ -533,7 +546,7 @@ function renderSide(){
 
 $('side').addEventListener('input',e=>{
  const n=byId(S.sel),t=e.target;
- if(n&&!typedSnap&&focusSnap&&t.id!=='ctx'&&t.type!=='checkbox'){typedSnap=true;S.undo.push(focusSnap);S.redo=[];undoUI()}
+ if(n&&!typedSnap&&focusSnap&&t.id!=='ctx'&&t.type!=='checkbox'&&!t.dataset.ren){typedSnap=true;S.undo.push(focusSnap);S.redo=[];undoUI()}
  if(t.id==='ctx'){S.ctx=t.value;save();return}
  if(t.id==='gloss'){try{localStorage.setItem('umk:gloss',t.value)}catch(e){}return}
  if(!n)return;if(t.id==='th')n.th=t.value;else if(t.id==='en'){n.en=t.value;n.tr=n.th}else if(t.id==='zh'){n.zh=t.value;n.tr=n.th}else if(t.id==='url')n.url=t.value;else if(t.id==='useAsIs'){pushUndo();n.useAsIs=t.checked;renderAll();save();return}else return;
@@ -764,7 +777,7 @@ function poolUI(){const b=document.getElementById('poolBtn');if(b)b.textContent=
 function renderPool(){
  const used=k=>{const m=numOf();return ordered().filter(n=>(n.att||[]).some(a=>a.key===k)).map(n=>m.get(n.id))};
  $('poolList').innerHTML=S.pool.length?S.pool.map((it,i)=>{const u=used(it.key),ext=(it.name.split('.').pop()||'').slice(0,4);
-  return `<li><span class="th" style="${it.thumb?`background-image:url(${it.thumb})`:''}">${it.thumb?'':esc(ext)}</span><span><b>F${i+1}</b>${esc(it.name)}<small>${fmtSize(it.size)} · ${u.length?'ผูกกับจุด '+u.join(', '):'ยังไม่ได้ผูกกับจุดไหน'}</small></span><button data-prm="${esc(it.key)}" aria-label="เอาออกจากคลัง">✕</button></li>`}).join(''):'<li style="display:block;color:var(--mute)">ยังไม่มีไฟล์</li>';
+  return `<li><span class="th" style="${it.thumb?`background-image:url(${it.thumb})`:''}">${it.thumb?'':esc(ext)}</span><span><b>F${i+1}</b><span class="rn"><input class="an" data-ren="${esc(it.key)}" value="${esc(baseOf(it.name))}" aria-label="ชื่อไฟล์"><span class="rp">${esc(extOf(it.name))}</span></span><small>${fmtSize(it.size)} · ${u.length?'ผูกกับจุด '+u.join(', '):'ยังไม่ได้ผูกกับจุดไหน'}</small></span><button data-prm="${esc(it.key)}" aria-label="เอาออกจากคลัง">✕</button></li>`}).join(''):'<li style="display:block;color:var(--mute)">ยังไม่มีไฟล์</li>';
 }
 function openPool(){renderPool();$('poolDlg').showModal()}
 function poolFiles(fs){fs=[...fs].filter(f=>f&&f.size>0&&!/^\./.test(f.name));if(!fs.length)return;
